@@ -15,4 +15,5 @@ Needs Python with `bpy`, `numpy`, `scipy`, `Pillow` and `OpenEXR`. Run from `sou
     python render.py out/prosper_v2.blend build/geo.npz hero.exr hero 3200 56
     python comp.py hero.exr hero.png hero
 
-Views: hero, scale, eye, mantle, arms, hooks, club, decoy, quarter, ref_side, ref_top, ref_front, bermuda.
+Views: hero, eye, mantle, arms, hooks, club, decoy, quarter, ref_side, ref_top, ref_front. With `berm.npz`: scale, bermuda,
+faceoff, cmp_side, cmp_top.

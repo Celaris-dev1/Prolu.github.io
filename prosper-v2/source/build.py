@@ -69,5 +69,9 @@ if 'glb' in sys.argv:
     bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in col.objects]; export('prosper_v2_full.glb', export_animations=True, export_frame_step=6, export_vertex_color='MATERIAL', export_image_format='AUTO')
 if len(sys.argv) > 3 and sys.argv[3].endswith('.npz'):
     B = np.load(sys.argv[3]); bc = bpy.data.collections.new('Bermuda'); sc.collection.children.link(bc); be = make('Bermuda', B['V'], B['F'], C=B['C'], material=mat('Bermuda', vcol=True, rough=.55, spec=.25), c=bc)
+    nt = be.data.materials[0].node_tree; bs = next(x for x in nt.nodes if x.type == 'BSDF_PRINCIPLED'); tc = nt.nodes.new('ShaderNodeTexCoord'); prev = None        # shark hide: denticle grain over slack wrinkles (renders only)
+    for sc_, st, ds, rg in ((2.2, .32, .060, .6), (11., .30, .016, .65), (70., .35, .0030, .7)):
+        n_ = nt.nodes.new('ShaderNodeTexNoise'); n_.inputs['Scale'].default_value = sc_; n_.inputs['Detail'].default_value = 5; n_.inputs['Roughness'].default_value = rg; bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = st; bp.inputs['Distance'].default_value = ds; nt.links.new(tc.outputs['Object'], n_.inputs['Vector']); nt.links.new(n_.outputs[0], bp.inputs['Height']); prev and nt.links.new(prev.outputs[0], bp.inputs['Normal']); prev = bp
+    nt.links.new(prev.outputs[0], bs.inputs['Normal'])
     if 'glb' in sys.argv: bpy.ops.object.select_all(action='DESELECT'); be.select_set(True); export('bermuda.glb', export_animations=False, export_vertex_color='MATERIAL')
 bpy.ops.wm.save_as_mainfile(filepath=f'{OUT}/prosper_v2.blend', compress=True); print({f: os.path.getsize(f'{OUT}/{f}')//1024 for f in os.listdir(OUT)})

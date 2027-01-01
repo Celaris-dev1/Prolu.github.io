@@ -50,7 +50,7 @@ rigid = lambda b: (np.array([b, 0, 0, 0]), np.array([1., 0, 0, 0]))
 
 # ================= mantle: a soft muscular sac =================
 zc = PchipInterpolator([-1, 0, 1.8, 4, 6.5, 9.8], [0, 0, .02, .10, .06, -.10])
-mr = PchipInterpolator([1.8, 2.15, 2.8, 3.7, 4.7, 5.7, 6.7, 7.7, 8.6, 9.3, 9.75], [1.115, 1.215, 1.41, 1.56, 1.58, 1.45, 1.18, .83, .47, .20, .02])
+mr = PchipInterpolator([1.8, 2.15, 2.8, 3.7, 4.7, 5.7, 6.7, 7.7, 8.6, 9.3, 9.75], [1.190, 1.345, 1.55, 1.64, 1.60, 1.45, 1.18, .83, .47, .20, .02])
 X0, X1 = 1.8, 9.75
 def slack(x, phi):
     w = .75*np.sin(2*phi+.9*x)+.45*np.sin(3*phi-1.7*x+1); w2 = 1.1*np.sin(3*phi+1.3*x+2)+.5*np.sin(5*phi-2.3*x)
@@ -132,7 +132,8 @@ ARMS = [Arm('arm_I_far', pts(-24, (-1., .52, 1.05), (-2.8, .8, 1.62), (-4.7, 1.0
         Arm('arm_IV_near', pts(156, (-1., -.60, -1.12), (-2.7, -.95, -1.62), (-4.5, -1.05, -1.72), (-6.1, -.95, -1.50), (-7.5, -.8, -1.75), (-8.4, -.75, -2.35), (-8.3, -.8, -2.95), (-7.8, -.82, -2.95)), .43, (0, -.8, .6), b_head, tw=.85),
         Arm('arm_III_near', pts(114, (-.95, -1.08, -.66), (-2.2, -1.58, -.98), (-3.7, -1.85, -1.02), (-5.4, -1.9, -.9), (-7.2, -1.9, -.9), (-8.8, -1.9, -.9)), .45, (0, -.5, .9), b_head, tw=.45, cut=.34),
         Arm('arm_II_near', pts(66, (-.95, -1.08, .72), (-2.6, -1.62, .78), (-4.5, -1.75, .32), (-6.4, -1.5, .10), (-8.1, -1.25, .30), (-9.5, -1.1, .15), (-10.0, -1.05, -.40)), .45, (0, -.8, -.6), b_head, tw=.8),
-        Arm('arm_I_near', pts(23, (-1., -.55, 1.18), (-2.8, -.9, 1.45), (-4.8, -.95, 1.30), (-6.6, -.75, 1.25), (-8.1, -.6, 1.65), (-9.1, -.6, 2.15), (-9.2, -.65, 2.75), (-8.7, -.7, 2.85)), .42, (0, -.75, -.6), b_head, tw=.85),
+        # guard arm: coiled between the rostrum and the eye
+        Arm('arm_I_near', pts(23, (-1., -.55, 1.18), (-2.7, -1.10, 1.95), (-4.3, -1.75, 2.15), (-5.7, -2.15, 1.55), (-6.15, -2.35, .45), (-5.45, -2.45, -.45), (-4.35, -2.45, -.40), (-3.95, -2.40, .38), (-4.50, -2.35, .85), (-5.0, -2.3, .55)), .42, (-.55, -.70, 0), b_head, tw=.85),
         Arm('arm_T_near', pts(135, (-1., -.78, -.62), (-2.6, -1.05, -.62), (-4.6, -1.15, -.62), (-6.8, -1.45, -.80), (-8.8, -1.75, -.55), (-10.6, -1.7, -.62), (-12.0, -1.45, -.30), (-12.6, -1.35, .05)), .235, (0, -.9, .42), b_head, tw=1., tent=True),
         Arm('arm_T_far', pts(-135, (-1., .55, -.45), (-2.7, .45, .15), (-4.9, .15, .62), (-7.2, -.15, .72), (-9.3, -.35, 1.05), (-11.0, -.35, 1.02), (-12.2, -.3, 1.35), (-12.7, -.25, 1.8)), .235, (0, -.95, -.25), b_head, tw=1., tent=True)]
 NA = len(ARMS)
@@ -141,11 +142,13 @@ DECOY = Arm('decoy', [(-9.5, -2.3, -3.75), (-10.3, -2.4, -3.45), (-11.4, -2.5, -
 
 # ---- implicit soft union: head + arm crown + eye bulge + funnel flow into each other
 ER = .69; EC = {s: np.array([1.04, s*.475, .17]) for s in (-1, 1)}; EN = {s: nrm(np.array([-.12, s, .06])) for s in (-1, 1)}
-hr = PchipInterpolator([-.55, -.3, .0, .4, .9, 1.4, 1.9, 2.4, 3.0], [.02, .46, .68, .83, .94, .98, .96, .94, .90]); FA, FB = np.array([2.7, 0, -.72]), np.array([.80, 0, -1.10])
+hr = PchipInterpolator([-.55, -.3, .0, .4, .9, 1.4, 1.9, 2.4, 3.0], [.02, .44, .68, .90, 1.05, 1.09, 1.06, 1.00, .92]); FA, FB = np.array([2.7, 0, -.72]), np.array([.80, 0, -1.10])
 def d_head(P): r = np.hypot(P[:, 1], P[:, 2]-zc(P[:, 0])*1.); return (r-hr(np.clip(P[:, 0], -.55, 3)))*.94+np.clip(-.55-P[:, 0], 0, 9)
 def d_fun(P): t = np.clip(((P-FA)@(FB-FA))/((FB-FA)@(FB-FA)), 0, 1); return np.linalg.norm((P-FA-t[:, None]*(FB-FA))*[1, .86, 1.1], axis=1)-mix(.43, .255, t)
+def d_pad(P, s):                                                                     # sunfish-type gel cushion ringing the eye socket
+    v = P-EC[s]; h = v@EN[s]; r = np.linalg.norm(v-h[:, None]*EN[s], axis=1); return np.hypot(r-.80, (h-.20)*.9)-.20
 def FIELD(P, fun=True):
-    k = mix(.045, .125, smooth(-2.6, .2, P[:, 0])); D = [d_head(P)]+[a.sdf(P) for a in ARMS]+[np.linalg.norm(P-EC[s], axis=1)-ER*1.035 for s in (-1, 1)]; D += [d_fun(P)] if fun else []
+    k = mix(.045, .125, smooth(-2.6, .2, P[:, 0])); D = [d_head(P)]+[a.sdf(P) for a in ARMS]+[np.linalg.norm(P-EC[s], axis=1)-ER*1.035 for s in (-1, 1)]; D += [d_fun(P)] if fun else []; D += [d_pad(P, s) for s in (-1, 1)]
     D = np.array(D); m = D.min(0); return m-k*np.log(np.exp(-(D-m)/k).sum(0)), D
 def weld(P, N, own, dmax=.16, it=7):
     P = P.copy(); act = np.nonzero(P[:, 0] > -3.6)[0]; p, n = P[act], N[act]; d = np.zeros(len(p))
@@ -160,7 +163,7 @@ def crown_up(P, own_up, k):
 # ---- head
 nh, nx = q(300), q(260); hx = np.linspace(3.0, -.53, nx); X, PH = (a.ravel() for a in np.meshgrid(hx, np.arange(nh)/nh*2*np.pi, indexing='ij')); r = hr(X); H0 = np.stack([X, -np.sin(PH)*r, np.cos(PH)*r+zc(X)], 1); HN = nrm(np.stack([0*X, -np.sin(PH), np.cos(PH)], 1)); V = weld(H0, HN, 0, .30)
 V = V+nrm(V-np.stack([X, 0*X, 0*X], 1))*(.008*n_mid(V*1.5)+.004*n_sml(V*1.3))[:, None]; F, uv = grid(nh, nx, True); F, uv = outward(V, F, uv, np.stack([X, 0*X, zc(X)], 1))
-LID = lambda t, s: np.radians(47)*(1+.07*np.cos(2*t+.5))*(1-.30*np.clip(np.sin(t+.25*s), 0, 1)**1.3)+np.radians(8)*np.exp(-(wrap(t-(np.pi if s < 0 else 0))/.20)**2)
+LID = lambda t, s: np.radians(44)*(1+.07*np.cos(2*t+.5))*(1-.30*np.clip(np.sin(t+.25*s), 0, 1)**1.3)+np.radians(8)*np.exp(-(wrap(t-(np.pi if s < 0 else 0))/.20)**2)
 def polar(P, s):
     n = EN[s]; u = nrm(np.cross([0, 0, 1.], n)); v = np.cross(n, u); d = nrm(P-EC[s]); return np.arccos(np.clip(d@n, -1, 1)), np.arctan2(d@v, d@u), n, u, v
 keep = np.ones(len(F), bool)
@@ -181,7 +184,7 @@ for s in (-1, 1):
     a = V[F]; fl = (np.cross(a[:, 2]-a[:, 0], a[:, 3]-a[:, 1])*(a.mean(1)-EC[s])).sum() < 0; M['eye'].add(V, F[:, ::-1] if fl else F, uv[:, ::-1] if fl else uv, np.ones(3), *rigid(b_head))
     nk = q(40); K, TH = (a.ravel() for a in np.meshgrid(np.linspace(0, 1, nk), np.arange(ne)/ne*2*np.pi, indexing='ij')); PO = LID(TH, s)+K*np.radians(21); D = np.cos(PO)[:, None]*n+np.sin(PO)[:, None]*(np.cos(TH)[:, None]*u+np.sin(TH)[:, None]*v); rr_ = np.full(len(D), ER*1.03)
     for _ in range(6): rr_ = rr_-np.clip(FIELD(EC[s]+D*rr_[:, None])[0], -.05, .05)
-    R = mix(ER*(1.000+.030*np.sin(np.pi*np.clip(K/.36, 0, 1))), rr_, smooth(.05, .36, K))+.006*smooth(.1, .4, K)*smooth(1., .7, K)+(.007*np.sin(K*30+.6*np.sin(TH*3))+.004*np.sin(TH*19+K*9))*smooth(.05, .25, K)*smooth(.8, .4, K)-.030*smooth(.74, 1., K); V = EC[s]+D*R[:, None]
+    R = mix(ER*(1.004+.055*np.sin(np.pi*np.clip(K/.36, 0, 1))), rr_, smooth(.05, .36, K))+.006*smooth(.1, .4, K)*smooth(1., .7, K)+(.007*np.sin(K*30+.6*np.sin(TH*3))+.004*np.sin(TH*19+K*9))*smooth(.05, .25, K)*smooth(.8, .4, K)-.030*smooth(.74, 1., K); V = EC[s]+D*R[:, None]
     F, uv = grid(ne, nk, True); F, uv = outward(V, F, uv, np.tile(EC[s], (len(V), 1))); pu = np.arctan2(-V[:, 1], V[:, 2]-zc(V[:, 0])) % (2*np.pi)/(2*np.pi); uv = np.stack([pu, (3.0-V[:, 0])/3.53*.74], 1)[F]; M['head'].add(V, F, uv, np.ones(3), *rigid(b_head))
 
 # ================= beak: black hooked halves set in a white muscular ball =================
@@ -319,5 +322,5 @@ ramp = np.linspace(0, 1, 256)**1.6; Image.fromarray((np.tile((ramp[:, None]*np.a
 att = np.concatenate([v for k in M if not k.startswith('decoy') for v in (M[k].d['V'] if k != 'lips' else [])]); lo, hi = att[:, 0].min(), att[:, 0].max(); K = TOTAL/(hi-lo); cx = (hi+lo)/2; fix = lambda V: (V-np.array([cx, 0, 0]))*K; out = {}
 for k, me in M.items():
     for f_, v_ in me.d.items(): x = np.concatenate(v_); out[f'{k}/{f_}'] = (fix(x) if f_ == 'V' else x).astype(np.int32 if f_ in 'FB' else np.float32)
-out.update(bone_names=np.array([b[0] for b in BONES]), bone_head=fix(np.array([b[1] for b in BONES])), bone_tail=fix(np.array([b[2] for b in BONES])), bone_parent=np.array([b[3] for b in BONES]), eye_near=fix(EC[-1]), decoy_mid=fix(DECOY.C[170]), decoy_cut=fix(DECOY.C[0]), stump=fix(ARMS[5].C[int(.34*400)]), beak=fix(np.array([-.85, BY, BZ])), hooks_at=fix(ARMS[6].C[165]), club=fix(ARMS[8].C[348]), club_far=fix(ARMS[9].C[348]))
+out.update(bone_names=np.array([b[0] for b in BONES]), bone_head=fix(np.array([b[1] for b in BONES])), bone_tail=fix(np.array([b[2] for b in BONES])), bone_parent=np.array([b[3] for b in BONES]), eye_near=fix(EC[-1]), decoy_mid=fix(DECOY.C[170]), decoy_cut=fix(DECOY.C[0]), stump=fix(ARMS[5].C[int(.34*400)]), beak=fix(np.array([-.85, BY, BZ])), hooks_at=fix(ARMS[7].C[190]), club=fix(ARMS[8].C[348]), club_far=fix(ARMS[9].C[348]))
 np.savez(f'{OUT}/geo.npz', **out); T_ = {k: 2*len(out[f'{k}/F']) for k in M}; print(T_, 'total', sum(T_.values())); print('bones', len(BONES), 'photophores', PC[0], 'K', round(K, 4), 'arms m', [round(float(a.L*K*a.cut), 1) for a in ARMS])

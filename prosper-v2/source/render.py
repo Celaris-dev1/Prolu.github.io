@@ -8,7 +8,7 @@ def area(loc, tgt, size, power, color, gloss=True):
 def spot(loc, tgt, power, color, deg, r=.25, gloss=True):
     d = bpy.data.lights.new('S', 'SPOT'); d.energy = power; d.color = color; d.spot_size = math.radians(deg); d.spot_blend = 1.; d.shadow_soft_size = r; o = bpy.data.objects.new('S', d); o.location = loc; o.rotation_euler = (Vector(tgt)-Vector(loc)).to_track_quat('-Z', 'Y').to_euler(); sc.collection.objects.link(o); o.visible_camera = False; o.visible_glossy = gloss
 LAMP, COOL = (1., .96, .90), (.50, .74, 1.)
-REF = view.startswith(('ref_', 'bermuda'))
+REF = view.startswith(('ref_', 'bermuda', 'cmp_'))
 if REF:                                                       # plain studio light for drawing reference
     for p, s_, w_ in (((-9, -16, 15), 9, 5200), ((14, -13, 7), 9, 2100), ((0, 15, 9), 14, 1800), ((0, -6, -16), 16, 1300), ((-22, 0, 3), 9, 1500)): area(p, (0, 0, 0), s_, w_, (1, 1, 1))
 else:
@@ -23,7 +23,7 @@ w = bpy.data.worlds.new('Deep'); sc.world = w; w.use_nodes = True; bg = next(n f
 if REF: bg.inputs[0].default_value = (.55, .58, .62, 1); bg.inputs[1].default_value = .55
 be = bpy.data.objects['Bermuda']; cam = bpy.data.cameras.new('Cam'); co = bpy.data.objects.new('Cam', cam); sc.collection.objects.link(co); sc.camera = co; cam.clip_end = 400; asp = 9/16; eye = g('eye_near'); fd = None
 bk = g('beak'); ref = lambda p, t: (Vector(p), Vector(t))
-if view == 'hero': loc, tgt, cam.lens = (-1.5, -27, 2.2), (-1.5, 0, -.15), 36; asp = 9/21; be.location = (-10.3, 2.6, .55); be.rotation_euler = (math.radians(-24), math.radians(4), math.radians(-17)); fd = 26; fs = 2.0; spot((-17, -9, 5), (-13, 3, .3), 4200, COOL, 70, .8)
+if view == 'hero': loc, tgt, cam.lens = (-.5, -25, 2.2), (-.5, 0, -.45), 37; asp = 9/19; be.location = (-10.3, 2.6, .55); be.rotation_euler = (math.radians(-24), math.radians(4), math.radians(-17)); fd = 26; fs = 2.0; spot((-17, -9, 5), (-13, 3, .3), 4200, COOL, 70, .8)
 elif view == 'scale': loc, tgt = (0, -60, 0), (0, 0, 0); cam.type = 'ORTHO'; cam.ortho_scale = 30; be.location = (8.2, 16, 3.3)
 elif view == 'eye': loc, tgt, cam.lens = eye+Vector((-2.8, -6.0, 1.0)), eye+Vector((-.45, .3, -.15)), 50; fd = (Vector(loc)-eye).length-.35; fs = .30
 elif view == 'arms': loc, tgt, cam.lens = bk+Vector((-7.2, -10.5, 1.7)), bk+Vector((-3.5, 0, -.1)), 38; fd = 10.0; fs = .6
@@ -36,7 +36,10 @@ elif view == 'ref_side': loc, tgt = (0, -60, 0), (0, 0, 0); cam.type = 'ORTHO'; 
 elif view == 'ref_top': loc, tgt = (0, -.001, 60), (0, 0, 0); cam.type = 'ORTHO'; cam.ortho_scale = 21.5
 elif view == 'ref_front': loc, tgt = (-60, 0, 0), (0, 0, 0); cam.type = 'ORTHO'; cam.ortho_scale = 15
 elif view == 'bermuda': loc, tgt, cam.lens = (-1, -19, 2.0), (-7, 0, -.1), 42; be.location = (0, 0, 0)
-if view not in ('hero', 'scale', 'bermuda'): be.hide_render = True
+elif view == 'cmp_side': loc, tgt = (0, -60, -2.9), (0, 0, -2.9); cam.type = 'ORTHO'; cam.ortho_scale = 22.5; asp = .66; be.location = (9.75, 0, -7.4)
+elif view == 'cmp_top': loc, tgt = (0, -4.301, 60), (0, -4.3, 0); cam.type = 'ORTHO'; cam.ortho_scale = 22.5; asp = .74; be.location = (9.75, -8.9, 0)
+elif view == 'faceoff': loc, tgt, cam.lens = (-7.2, -38, 3.0), (-7.2, 0, -.1), 36; asp = 9/22; be.location = (-10.6, 1.2, .5); be.rotation_euler = (math.radians(-14), math.radians(3), math.radians(-7)); fd = 38; fs = 2.0; spot((-20, -15, 9), (-17, 1, 0), 15000, LAMP, 80, .5); spot((-26, 9, 7), (-18, 1, 0), 5000, COOL, 80, .8)
+if view not in ('scale', 'bermuda', 'faceoff', 'cmp_side', 'cmp_top'): be.hide_render = True
 if REF:
     for ob in bpy.data.objects:
         if ob.type == 'MESH' and (ob.name.startswith('Decoy') if view != 'bermuda' else ob is not be): ob.hide_render = True
