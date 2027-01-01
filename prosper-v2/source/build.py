@@ -20,10 +20,11 @@ def mat(name, tex=None, vcol=False, nrm=None, nstr=1., rough=.55, spec=.22, sss=
     return M
 skin = dict(sss=.30, sscale=.07)
 m_s = mat('Suckers', vcol=True, rough=.48, spec=.25, sss=.45, sscale=.03, nrm=fl_n, nstr=.5); m_h = mat('Hooks_chitin', vcol=True, rough=.30, spec=.45); m_w = mat('Membranes', vcol=True, rough=.5, sss=.55, sscale=.05)
-MAT = dict(mantle=mat('Skin_mantle', 'mantle', **skin), fins=mat('Skin_fins', 'fins', sss=.5, sscale=.10), head=mat('Skin_head', 'head', **skin), arms=mat('Skin_arms', 'arms', **skin), decoy_arm=mat('Skin_decoy', 'decoy', emis='decoy_glow.jpg', estr=.75, **skin),
+MAT = dict(mantle=mat('Skin_mantle', 'mantle', **skin), fins=mat('Skin_fins', 'fins', sss=.5, sscale=.10), head=mat('Skin_head', 'head', **skin), arms=mat('Skin_arms', 'arms', **skin), decoy_arm=mat('Skin_decoy', 'decoy', emis='decoy_glow.jpg', estr=1.35, **skin),
   web=m_w, decoy_web=m_w, sucker=m_s, decoy_sucker=m_s, hook=m_h, decoy_hook=m_h, beak=mat('Beak_chitin', vcol=True, rough=.28, spec=.5), lips=mat('Flesh', vcol=True, rough=.45, sss=.5, sscale=.06, nrm=fl_n, nstr=.6),
-  eye=mat('Eye', rough=.05, spec=.5, base=(1, 1, 1)), photophore=mat('Photophores', base=(.035, .075, .095), rough=.2, spec=.5, emis='glow_ramp.png', estr=13.), decoy_photophore=mat('Photophores_decoy', base=(.035, .075, .095), rough=.2, spec=.5, emis='glow_ramp.png', estr=42.))
+  eye=mat('Eye', rough=.05, spec=.5, base=(1, 1, 1)), photophore=mat('Photophores', base=(.060, .030, .032), rough=.3, spec=.4, emis='glow_ramp.png', estr=3.6), decoy_photophore=mat('Photophores_decoy', base=(.035, .075, .095), rough=.2, spec=.5, emis='glow_ramp.png', estr=22.))
 e = MAT['eye'].node_tree; t = e.nodes.new('ShaderNodeTexImage'); t.image = img('eye_albedo.jpg', True); e.links.new(t.outputs['Color'], next(x for x in e.nodes if x.type == 'BSDF_PRINCIPLED').inputs['Base Color'])
+MAT['decoy_lips'] = MAT['lips']
 # ---------- rig
 names = [str(x) for x in G['bone_names']]; par, H, Tt = G['bone_parent'], G['bone_head'], G['bone_tail']; col = bpy.data.collections.new('Prosper V2'); sc.collection.children.link(col)
 arm = bpy.data.armatures.new('Prosper_Rig'); rig = bpy.data.objects.new('Prosper_V2', arm); col.objects.link(rig); bpy.context.view_layer.objects.active = rig; bpy.ops.object.mode_set(mode='EDIT')
@@ -43,7 +44,7 @@ def make(name, V, F, uv=None, C=None, B=None, W=None, material=None, c=col):
             for lv in np.unique(q_): lv > 0 and grp.add(np.nonzero(q_ == lv)[0].tolist(), int(lv)/64, 'REPLACE')
         ob.parent = rig; md = ob.modifiers.new('Rig', 'ARMATURE'); md.object = rig
     return ob
-VC = {'web', 'sucker', 'hook', 'beak', 'lips', 'decoy_web', 'decoy_sucker', 'decoy_hook'}
+VC = {'web', 'sucker', 'hook', 'beak', 'lips', 'decoy_web', 'decoy_sucker', 'decoy_hook', 'decoy_lips'}
 for k, m in MAT.items(): make(k.title(), G[k+'/V'], G[k+'/F'], G[k+'/UV'], G[k+'/C'] if k in VC else None, G[k+'/B'], G[k+'/W'], m)
 # ---------- 10 s drift loop; frame 0 = sculpted pose
 FR, STEP = 240, 12; sc.render.fps = 24; sc.frame_start, sc.frame_end = 0, FR
@@ -67,6 +68,6 @@ def export(f, **k): bpy.ops.export_scene.gltf(filepath=f'{OUT}/{f}', export_form
 if 'glb' in sys.argv:
     bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in col.objects]; export('prosper_v2_full.glb', export_animations=True, export_frame_step=6, export_vertex_color='MATERIAL', export_image_format='AUTO')
 if len(sys.argv) > 3 and sys.argv[3].endswith('.npz'):
-    B = np.load(sys.argv[3]); bc = bpy.data.collections.new('Bermuda (silhouette stand-in)'); sc.collection.children.link(bc); be = make('Bermuda', B['V'], B['F'], material=mat('Bermuda', base=(.030, .034, .038), rough=.7, spec=.15), c=bc)
-    if 'glb' in sys.argv: bpy.ops.object.select_all(action='DESELECT'); be.select_set(True); export('bermuda.glb', export_animations=False)
+    B = np.load(sys.argv[3]); bc = bpy.data.collections.new('Bermuda'); sc.collection.children.link(bc); be = make('Bermuda', B['V'], B['F'], C=B['C'], material=mat('Bermuda', vcol=True, rough=.55, spec=.25), c=bc)
+    if 'glb' in sys.argv: bpy.ops.object.select_all(action='DESELECT'); be.select_set(True); export('bermuda.glb', export_animations=False, export_vertex_color='MATERIAL')
 bpy.ops.wm.save_as_mainfile(filepath=f'{OUT}/prosper_v2.blend', compress=True); print({f: os.path.getsize(f'{OUT}/{f}')//1024 for f in os.listdir(OUT)})

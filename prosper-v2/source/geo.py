@@ -33,7 +33,7 @@ class Mesh:
     def add(s, V, F, uv, C, B, W):
         n = len(V); d = s.d; d['V'].append(V); d['F'].append(F+s.n); d['UV'].append(uv); d['C'].append(np.broadcast_to(C, (n, 3)).copy())
         d['B'].append(np.broadcast_to(B, (n, 4)).copy()); d['W'].append(np.broadcast_to(W, (n, 4)).copy()); s.n += n
-PARTS = ['mantle', 'fins', 'head', 'arms', 'web', 'sucker', 'hook', 'photophore', 'eye', 'beak', 'lips', 'decoy_arm', 'decoy_web', 'decoy_sucker', 'decoy_hook', 'decoy_photophore']
+PARTS = ['mantle', 'fins', 'head', 'arms', 'web', 'sucker', 'hook', 'photophore', 'eye', 'beak', 'lips', 'decoy_arm', 'decoy_web', 'decoy_sucker', 'decoy_hook', 'decoy_photophore', 'decoy_lips']
 M = {k: Mesh() for k in PARTS}
 def grid(nu, nv, closed=False):
     i = np.arange(nu if closed else nu-1); j = np.arange(nv-1); I, J = (x.ravel() for x in np.meshgrid(i, j)); I2 = (I+1) % nu
@@ -52,14 +52,18 @@ rigid = lambda b: (np.array([b, 0, 0, 0]), np.array([1., 0, 0, 0]))
 zc = PchipInterpolator([-1, 0, 1.8, 4, 6.5, 9.8], [0, 0, .02, .10, .06, -.10])
 mr = PchipInterpolator([1.8, 2.15, 2.8, 3.7, 4.7, 5.7, 6.7, 7.7, 8.6, 9.3, 9.75], [1.115, 1.215, 1.41, 1.56, 1.58, 1.45, 1.18, .83, .47, .20, .02])
 X0, X1 = 1.8, 9.75
+def slack(x, phi):
+    w = .75*np.sin(2*phi+.9*x)+.45*np.sin(3*phi-1.7*x+1); w2 = 1.1*np.sin(3*phi+1.3*x+2)+.5*np.sin(5*phi-2.3*x)
+    g = smooth(2.0, 3.0, x)*smooth(9.2, 7.6, x)*(.45+.55*smooth(.75, -.35, np.cos(phi)))
+    return g*(.046*(np.abs(np.sin(6*phi+.50*x+w))**.55-.75)+.017*(np.abs(np.sin(13*phi-.9*x+w2))**.6-.73)+.012*np.sin(7.5*x+1.6*np.sin(3*phi+x))*np.sin(4*phi+.6*x))
 def mantle_pt(x, phi, off=0.):
     r = mr(np.clip(x, X0, X1)); near = smooth(4.2, 1.8, x)
     r = r*(1+.016*np.sin(3*phi+x*1.1)+.012*np.sin(5*phi-x*1.9+1)+.010*np.sin(2.3*x+2*phi))             # flaccid muscle
     r = r+near*(.022*np.sin(7*phi+.6)+.014*np.sin(11*phi+2.))                                             # slack lip folds
     r = r-.10*np.exp(-(wrap(phi-np.pi)/.5)**2)*smooth(3.2, 1.8, x)*-1+.045*np.exp(-(wrap(phi)/.13)**2)*smooth(2, 3.4, x)*smooth(9.5, 7.5, x)
     xx = x-.34*np.exp(-(wrap(phi)/.45)**2)*near+.13*np.exp(-(wrap(phi-np.pi)/.55)**2)*near+.035*np.sin(3*phi+1)*near
-    r = r+off-.030*np.exp(-np.clip(x-X0, 0, 9)/.07); return np.stack([xx, -np.sin(phi)*r*.97, np.cos(phi)*r+zc(x)], -1)
-nu, nv = q(280), q(300)
+    r = r+1.9*slack(x, phi)+off-.030*np.exp(-np.clip(x-X0, 0, 9)/.07); return np.stack([xx, -np.sin(phi)*r*.97, np.cos(phi)*r+zc(x)], -1)
+nu, nv = q(440), q(340)
 inner = [(.70, -.16), (.45, -.13), (.25, -.105), (.12, -.092), (.05, -.080), (.012, -.066), (-.010, -.048), (-.018, -.028), (-.012, -.010)]
 xs = np.concatenate([[X0+a for a, _ in inner], np.linspace(X0, X1, nv)]); off = np.concatenate([[b for _, b in inner], np.zeros(nv)]); ni = len(inner)
 ph = np.arange(nu)/nu*2*np.pi; X, PH = (a.ravel() for a in np.meshgrid(xs, ph, indexing='ij')); O_ = np.repeat(off, nu)
@@ -96,8 +100,8 @@ def spline(pts):
     L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]); s = np.linspace(0, 1, 401); return np.stack([np.interp(s*L[-1], L, C[:, i]) for i in range(3)], 1), L[-1]
 S4 = np.linspace(0, 1, 401)
 class Arm:
-    def __init__(a, name, pts, r0, view, parent, decoy=False, tw=1., cut=1.):
-        a.name, a.decoy, a.r0, a.cut = name, decoy, r0, cut; C, a.L = spline(pts)
+    def __init__(a, name, pts, r0, view, parent, decoy=False, tw=1., cut=1., tent=False):
+        a.name, a.decoy, a.r0, a.cut, a.tent = name, decoy, r0, cut, tent; C, a.L = spline(pts)
         wob = gaussian_filter1d(rng.normal(size=(401, 3)), 16, axis=0); wob /= wob.std(); a.C = C+wob*(.050*smooth(.06, .3, S4)*(1-.55*S4))[:, None]                      # nothing alive is a perfect spline
         T = nrm(gaussian_filter1d(np.gradient(a.C, axis=0), 2, axis=0)); a.T = T; inward = nrm(np.array([0, -a.C[30, 1], -a.C[30, 2]])) if not decoy else np.array([0, -.8, .5])
         O = [nrm(inward-T[0]*(inward@T[0]))]
@@ -107,28 +111,30 @@ class Arm:
         a.girth = 1+.035*gaussian_filter1d(rng.normal(size=401), 7)/.2; a.tree = cKDTree(a.C); a.bones = []; p = parent
         for i in range(NB): p = bone(f'{name}_{i:02d}', a.at(a.C, i/NB), a.at(a.C, (i+1)/NB), p); a.bones.append(p)
     def at(a, arr, s): s = np.asarray(s, float); x = np.clip(s, 0, 1)*400; i = np.minimum(x.astype(int), 399); f = x-i; f = f[..., None] if arr.ndim > 1 else f; return arr[i]*(1-f)+arr[i+1]*f
-    def rad(a, s): s = np.asarray(s, float); g = mix(.30, 1, s) if a.decoy else s; return a.r0*((1-g)**1.05*.965+.030)*(1+.12*np.exp(-((g-.15)/.12)**2))*a.at(a.girth, s)
+    def rad(a, s):
+        s = np.asarray(s, float)
+        if a.tent: return a.r0*(.56+.44*smooth(.16, 0, s)+.42*smooth(.72, .83, s)*smooth(1.0, .88, s)-.50*smooth(.88, 1., s)**1.3)*a.at(a.girth, s)       # slim elastic stalk, flattened club
+        g = mix(.30, 1, s) if a.decoy else s; return a.r0*((1-g)**1.05*.965+.030)*(1+.12*np.exp(-((g-.15)/.12)**2))*a.at(a.girth, s)
     def shape(a, s, th):                      # flat sucker face, rounded flanks, aboral swimming keel
+        if a.tent: c = smooth(.72, .82, s); return 1-.10*(1-c)*np.cos(th)**2-.34*c*np.clip(np.cos(th), 0, 1)**2+.22*c*np.exp(-((np.abs(wrap(th))-1.3)/.4)**2)+.25*c*np.exp(-(wrap(th-np.pi)/.4)**2)
         keel = .30*np.exp(-(wrap(th-np.pi)/.36)**2)*smooth(.06, .28, s); return 1+keel-.27*np.clip(np.cos(th), 0, 1)**2+.05*np.exp(-((np.abs(wrap(th))-1.15)/.3)**2)
     def surf(a, s, th, off=0.): r = (a.rad(s)+off)*a.shape(s, th); return a.at(a.C, s)+a.at(a.O, s)*(np.cos(th)*r)[..., None]+a.at(a.S, s)*(np.sin(th)*r)[..., None]
     def normal(a, s, th): return nrm(a.at(a.O, s)*np.cos(th)[..., None]+a.at(a.S, s)*np.sin(th)[..., None])
     def wts(a, s): k = np.asarray(s)*NB-.5; i = np.clip(np.floor(k), 0, NB-2).astype(int); f = np.clip(k-i, 0, 1); b = np.array(a.bones); return np.stack([b[i], b[i+1], 0*i, 0*i], 1), np.stack([1-f, f, 0*f, 0*f], 1)
     def sdf(a, P): d, i = a.tree.query(P); v = P-a.C[i]; th = np.arctan2((v*a.S[i]).sum(1), (v*a.O[i]).sum(1)); s = S4[i]; d = d-a.rad(s)*a.shape(s, th); return d if a.cut >= 1 else np.where(s > a.cut, 9., d)
-base = lambda d, r=.56, x=1.0: (x, -np.sin(np.radians(d))*r, np.cos(np.radians(d))*r)
-pts = lambda d, *p: [base(d), base(d, .76, .25)]+[tuple(t) for t in p]
-# twelve arms: six per side (8 arms + 2 tentacles turned arm + 1 duplicated pair), lateral gap left open over the beak
-ARMS = [Arm('arm_1_far', pts(-13, (-1., .32, 1.42), (-2.8, .60, 2.25), (-4.6, .8, 2.85), (-6.2, .9, 2.95), (-7.5, .9, 3.40), (-8.2, .85, 4.15), (-8.1, .8, 4.75)), .37, (-.1, -1, -.3), b_head),
-        Arm('arm_2_far', pts(-39, (-1., .92, 1.10), (-2.9, 1.5, 1.60), (-4.9, 1.9, 1.95), (-6.8, 2.0, 1.75), (-8.4, 1.8, 2.05), (-9.3, 1.6, 2.75)), .38, (0, -1, -.25), b_head),
-        Arm('arm_3_far', pts(-66, (-1., 1.28, .55), (-2.9, 2.0, .85), (-4.9, 2.5, .90), (-6.9, 2.5, .62), (-8.6, 2.2, .75), (-9.8, 2.0, 1.20)), .39, (0, -1, -.15), b_head),
-        Arm('arm_4_far', pts(-114, (-1., 1.28, -.55), (-2.8, 2.0, -.80), (-4.7, 2.5, -.62), (-6.5, 2.4, -.25), (-8.0, 2.2, -.42), (-9.1, 2.0, -.98), (-9.2, 1.9, -1.55)), .39, (0, -1, .15), b_head),
-        Arm('arm_5_far', pts(-141, (-1., .90, -1.12), (-2.7, 1.5, -1.78), (-4.5, 1.8, -2.10), (-6.2, 1.8, -1.95), (-7.6, 1.6, -2.35), (-8.3, 1.5, -3.05)), .38, (0, -1, .25), b_head),
-        Arm('arm_6_far', pts(-167, (-1., .32, -1.42), (-2.5, .65, -2.45), (-4.0, .9, -3.20), (-5.4, .95, -3.50), (-6.6, .9, -4.05), (-7.0, .85, -4.75)), .37, (0, -1, .3), b_head),
-        Arm('arm_6_near', pts(167, (-1., -.34, -1.40), (-2.6, -.70, -2.15), (-4.3, -.85, -2.55), (-5.9, -.8, -2.50), (-7.2, -.7, -2.95), (-7.7, -.7, -3.65), (-7.2, -.75, -4.05)), .38, (0, -.8, .6), b_head, tw=.85),
-        Arm('arm_5_near', pts(141, (-1., -.90, -1.08), (-2.7, -1.45, -1.50), (-4.5, -1.65, -1.52), (-6.2, -1.5, -1.25), (-7.7, -1.3, -1.45), (-8.7, -1.2, -2.00), (-8.7, -1.2, -2.60), (-8.2, -1.2, -2.70)), .39, (0, -.85, .5), b_head, tw=.8),
-        Arm('arm_4_near', pts(115, (-.95, -1.22, -.60), (-2.2, -1.80, -.82), (-3.7, -2.15, -.80), (-5.4, -2.2, -.7), (-7.2, -2.2, -.7), (-8.8, -2.2, -.7)), .42, (0, -.5, .9), b_head, tw=.45, cut=.33),
-        Arm('arm_3_near', pts(65, (-.95, -1.22, .66), (-2.6, -1.95, .62), (-4.5, -2.15, .18), (-6.4, -1.9, .0), (-8.2, -1.6, .22), (-9.6, -1.4, .05), (-10.1, -1.35, -.50)), .41, (0, -.8, -.6), b_head, tw=.8),
-        Arm('arm_2_near', pts(39, (-1., -.92, 1.10), (-2.8, -1.45, 1.28), (-4.8, -1.6, 1.02), (-6.7, -1.4, .92), (-8.3, -1.2, 1.28), (-9.3, -1.1, 1.72), (-9.5, -1.1, 2.25)), .39, (0, -.78, -.6), b_head, tw=.82),
-        Arm('arm_1_near', pts(13, (-1., -.34, 1.44), (-2.7, -.65, 1.98), (-4.5, -.75, 2.18), (-6.1, -.65, 2.28), (-7.4, -.55, 2.85), (-7.9, -.55, 3.60), (-7.4, -.6, 4.05)), .38, (0, -.75, -.6), b_head, tw=.85)]
+base = lambda d, r=.52, x=1.0: (x, -np.sin(np.radians(d))*r, np.cos(np.radians(d))*r)
+pts = lambda d, *p: [base(d), base(d, .69, .25)]+[tuple(t) for t in p]
+# ten limbs: eight arms (third near arm already shed) + two long tentacles with hooked clubs, after Mesonychoteuthis
+ARMS = [Arm('arm_I_far', pts(-24, (-1., .52, 1.05), (-2.8, .8, 1.62), (-4.7, 1.0, 2.05), (-6.5, 1.1, 2.0), (-7.9, 1.0, 2.35), (-8.9, .9, 3.05), (-9.1, .85, 3.75)), .40, (-.1, -1, -.3), b_head),
+        Arm('arm_II_far', pts(-68, (-1., 1.15, .5), (-2.9, 1.7, .95), (-4.9, 2.0, 1.05), (-6.8, 2.0, .80), (-8.4, 1.8, .95), (-9.6, 1.6, 1.45)), .41, (0, -1, -.2), b_head),
+        Arm('arm_III_far', pts(-112, (-1., 1.15, -.55), (-2.8, 1.8, -.90), (-4.7, 2.1, -.85), (-6.5, 2.0, -.45), (-8.0, 1.8, -.60), (-9.1, 1.6, -1.15), (-9.3, 1.5, -1.75)), .43, (0, -1, .2), b_head),
+        Arm('arm_IV_far', pts(-156, (-1., .55, -1.15), (-2.6, .95, -1.95), (-4.2, 1.2, -2.55), (-5.7, 1.25, -2.75), (-7.0, 1.1, -3.25), (-7.7, 1.0, -3.95)), .40, (0, -1, .3), b_head),
+        Arm('arm_IV_near', pts(156, (-1., -.60, -1.12), (-2.7, -.95, -1.62), (-4.5, -1.05, -1.72), (-6.1, -.95, -1.50), (-7.5, -.8, -1.75), (-8.4, -.75, -2.35), (-8.3, -.8, -2.95), (-7.8, -.82, -2.95)), .43, (0, -.8, .6), b_head, tw=.85),
+        Arm('arm_III_near', pts(114, (-.95, -1.08, -.66), (-2.2, -1.58, -.98), (-3.7, -1.85, -1.02), (-5.4, -1.9, -.9), (-7.2, -1.9, -.9), (-8.8, -1.9, -.9)), .45, (0, -.5, .9), b_head, tw=.45, cut=.34),
+        Arm('arm_II_near', pts(66, (-.95, -1.08, .72), (-2.6, -1.62, .78), (-4.5, -1.75, .32), (-6.4, -1.5, .10), (-8.1, -1.25, .30), (-9.5, -1.1, .15), (-10.0, -1.05, -.40)), .45, (0, -.8, -.6), b_head, tw=.8),
+        Arm('arm_I_near', pts(23, (-1., -.55, 1.18), (-2.8, -.9, 1.45), (-4.8, -.95, 1.30), (-6.6, -.75, 1.25), (-8.1, -.6, 1.65), (-9.1, -.6, 2.15), (-9.2, -.65, 2.75), (-8.7, -.7, 2.85)), .42, (0, -.75, -.6), b_head, tw=.85),
+        Arm('arm_T_near', pts(135, (-1., -.78, -.62), (-2.6, -1.05, -.62), (-4.6, -1.15, -.62), (-6.8, -1.45, -.80), (-8.8, -1.75, -.55), (-10.6, -1.7, -.62), (-12.0, -1.45, -.30), (-12.6, -1.35, .05)), .235, (0, -.9, .42), b_head, tw=1., tent=True),
+        Arm('arm_T_far', pts(-135, (-1., .55, -.45), (-2.7, .45, .15), (-4.9, .15, .62), (-7.2, -.15, .72), (-9.3, -.35, 1.05), (-11.0, -.35, 1.02), (-12.2, -.3, 1.35), (-12.7, -.25, 1.8)), .235, (0, -.95, -.25), b_head, tw=1., tent=True)]
 NA = len(ARMS)
 b_decoy = bone('decoy_root', (-9.6, -2.4, -4.0), (-10.2, -2.4, -4.0), b_root)
 DECOY = Arm('decoy', [(-9.5, -2.3, -3.75), (-10.3, -2.4, -3.45), (-11.4, -2.5, -3.60), (-12.5, -2.5, -4.10), (-13.5, -2.4, -4.05), (-14.1, -2.3, -3.45), (-13.9, -2.25, -2.95)], .44, (0, -.9, .45), b_decoy, decoy=True)
@@ -190,11 +196,13 @@ F, uv = grid(n1, n2, True); F, uv = outward(V, F, uv, np.tile([-.35, BY, BZ], (l
 # ================= arm surfaces, webs, suckers, hooks, photophores =================
 def pale_oral(th): return smooth(1.12, .86, np.abs(wrap(th)))
 def frames(a, L): P = a.surf(L[:, 0], L[:, 1]); N = a.normal(L[:, 0], L[:, 1]); T = a.at(a.T, L[:, 0]); T = nrm(T-N*(T*N).sum(1, keepdims=True)); return P, N, T, np.cross(N, T)
-def inst(mesh, a, L, prof, col, seg, size, tilt=0., squash=0.):
+def inst(mesh, a, L, prof, col, seg, size, tilt=0., squash=0., teeth=()):
     """small lathed organs, each with its own lean, squash and tint - never copies"""
     if not len(L): return
     P, N, T, B = frames(a, L); n = len(P); lean = rng.normal(0, 1, (n, 2))*tilt; N = nrm(N+T*lean[:, :1]+B*lean[:, 1:]); T = nrm(T-N*(T*N).sum(1, keepdims=True)); B = np.cross(N, T); prof = np.array(prof, float); m = len(prof); an = np.arange(seg)/seg*2*np.pi
-    R, H, A = np.repeat(prof[:, 0], seg), np.repeat(prof[:, 1], seg), np.tile(an, m); e = 1+rng.normal(0, 1, (n, 1))*squash; wv = 1+.05*np.sin(A*3+rng.uniform(0, 6, (n, 1)))
+    R, H, A = np.repeat(prof[:, 0], seg), np.repeat(prof[:, 1], seg), np.tile(an, m); e = 1+rng.normal(0, 1, (n, 1))*squash
+    for r_, up_, in_ in teeth: k = slice(r_*seg, (r_+1)*seg); alt = np.arange(seg) % 2; H[k] += up_*alt; R[k] -= in_*alt
+    wv = 1+.05*np.sin(A*3+rng.uniform(0, 6, (n, 1)))
     V = P[:, None]+size[:, None, None]*((R*np.cos(A)*e*wv)[..., None]*T[:, None]+(R*np.sin(A)/e*wv)[..., None]*B[:, None]+H[None, :, None]*N[:, None]); F, uv = grid(seg, m, True)
     F0, uv0 = F, uv; a0 = V[0][F]; c0 = P[0]+N[0]*size[0]*prof[:, 1].mean()
     if (np.cross(a0[:, 2]-a0[:, 0], a0[:, 3]-a0[:, 1])*(a0.mean(1)-c0)).sum() < 0: F0, uv0 = F[:, ::-1], uv[:, ::-1]
@@ -210,37 +218,38 @@ def build(a, ai):
     for e, sg in ends:                                                                                     # torn cross-section: pale muscle, axial nerve
         K, T2 = (x.ravel() for x in np.meshgrid(np.linspace(0, 1, 14), np.arange(nt)/nt*2*np.pi, indexing='ij')); Sx = np.full(len(K), e); td = a.at(a.T, Sx)*sg; rr = float(a.rad(e)); rim = a.surf(Sx, T2)+a.at(a.T, Sx)*(rr*tear(T2))[:, None]
         V = mix(rim, a.at(a.C, Sx), K[:, None])+td*(rr*(.13*np.sin(K*np.pi*1.4)+.05*np.sin(T2*9+K*14)*K*(1-K)*4+.10*np.exp(-((K-1)/.16)**2)))[:, None]; F, uv = grid(nt, 14, True); F, uv = outward(V, F, uv, a.at(a.C, Sx)-td*.5)
-        c = mix(np.array([.15, .035, .036]), np.array([.34, .165, .150]), smooth(0, .18, K)[:, None])*(1+.10*np.sin(T2*26))[:, None]; c = mix(c, np.array([.50, .38, .34]), smooth(.80, .9, K)[:, None]); M['lips'].add(V, F, uv, c, *a.wts(Sx))
+        c = mix(np.array([.15, .035, .036]), np.array([.34, .165, .150]), smooth(0, .18, K)[:, None])*(1+.10*np.sin(T2*26))[:, None]; c = mix(c, np.array([.50, .38, .34]), smooth(.80, .9, K)[:, None]); M[pre+'lips'].add(V, F, uv, c, *a.wts(Sx))
     # protective membranes: thin scalloped skirts beside the suckers
     for sd in (-1, 1):
-        nm = q(460); K, S_ = (x.ravel() for x in np.meshgrid(np.linspace(0, 1, 5), np.linspace(.12 if not a.decoy else .02, min(cut, .97)-.015, nm))); th = np.full(len(S_), sd*.92); r = a.rad(S_); p = a.surf(S_, th, -.01*r); n = a.normal(S_, th*.72); sc = 1+.24*np.sin(S_*a.L/np.maximum(r.mean(), .05)*3.1+sd)+.14*n_sml(p)
+        nm = q(460); K, S_ = (x.ravel() for x in np.meshgrid(np.linspace(0, 1, 5), np.linspace(.02 if a.decoy else .775 if a.tent else .12, min(cut, .97)-.015, nm))); th = np.full(len(S_), sd*.92); r = a.rad(S_); p = a.surf(S_, th, -.01*r); n = a.normal(S_, th*.72); sc = 1+.24*np.sin(S_*a.L/np.maximum(r.mean(), .05)*3.1+sd)+.14*n_sml(p)
         V = p+n*(r*.23*K*sc*smooth(0, .12, S_-S_.min())*smooth(0, .05, S_.max()-S_))[:, None]+a.at(a.S, S_)*(sd*r*.13*K**2)[:, None]; F, uv = grid(5, nm); M[pre+'web'].add(V, F, uv, mix(np.array([.085, .020, .021]), np.array([.24, .088, .080]), K[:, None]), *a.wts(S_))
     # suckers and hooks
-    s, k, sk, hk = (.085 if not a.decoy else .025), 0, [], []; lo, hi = (.27, .66) if not a.decoy else (.05, .48)
+    s, k, sk, hk = (.085 if not a.decoy else .025), 0, [], []; lo, hi = (.05, .48) if a.decoy else (.80, .925) if a.tent else (.27, .66); s = .775 if a.tent else s
     while s < min(cut, .985)-.012:
         r = float(a.rad(s)); sd = 1 if k % 2 else -1; j = rng.normal(0, .05)
         if lo < s < hi: hk.append((s, sd*(.34+j), r*rng.uniform(.85, 1.15))); (rng.uniform() < .8) and sk.append((s+.25*r/a.L, sd*(.72+j), r*.10*rng.uniform(.7, 1.2))); s += r*.56*rng.uniform(.85, 1.15)/a.L
         else: (rng.uniform() > .03) and sk.append((s, sd*(.40+j), (r*.235+.003)*rng.uniform(.80, 1.14))); s += max(r*.33, .016)*rng.uniform(.88, 1.12)/a.L
         k += 1
-    sk, hk = np.array(sk), np.array(hk); fl, pk, pl, rg, dk = (.20, .075, .070), (.33, .155, .142), (.43, .255, .235), (.22, .10, .055), (.03, .010, .011)
-    inst(M[pre+'sucker'], a, sk, [(.50, -.35), (.36, .10), (.52, .30), (.86, .55), (1., .85), (.95, 1.12), (.78, 1.28), (.60, 1.30), (.52, 1.24), (.44, 1.0), (.2, .92), (.01, .90)], [fl, fl, pk, pk, pl, pl, pl, rg, rg, dk, dk, dk], q(18), sk[:, 2], .20, .06)
+    sk, hk = np.array(sk), np.array(hk); fl, pk, pl, rg, dk = (.20, .075, .070), (.33, .155, .142), (.43, .255, .235), (.40, .25, .125), (.03, .010, .011)
+    inst(M[pre+'sucker'], a, sk, [(.50, -.35), (.36, .10), (.52, .30), (.86, .55), (1., .85), (.95, 1.12), (.78, 1.28), (.60, 1.30), (.52, 1.24), (.44, 1.0), (.2, .92), (.01, .90)], [fl, fl, pk, pk, pl, pl, pl, rg, rg, dk, dk, dk], max(12, 2*q(11)), sk[:, 2], .20, .06, teeth=((7, .30, .05), (8, .20, .05)))
     if len(hk): hooks(a, hk, M[pre+'hook'], M[pre+'sucker'])
+    if a.tent: return
     # photophores: small lenses set into the skin; most are dim, a few are lit
     L = []
     for t0, s0 in ((1.72, 0), (-1.72, .01), (2.55, .006), (-2.55, .016)):
         s = .09+s0 if not a.decoy else .03+s0
-        while s < min(cut, .985)-.015: r = float(a.rad(s)); L.append((s, t0+rng.normal(0, .13), (r*.031+.0095)*rng.uniform(.65, 1.35))); s += max(r*1.05, .10)*rng.uniform(.6, 1.5)/a.L
+        while s < min(cut, .985)-.015: r = float(a.rad(s)); L.append((s, t0+rng.normal(0, .13), (r*.021+.0075)*rng.uniform(.65, 1.35))); s += max(r*1.05, .10)*rng.uniform(.6, 1.5)*(1 if a.decoy else 2.3)/a.L
     if cut >= 1: L += [(.986-.006*i, np.pi+rng.normal(0, .6), .021*(1-.07*i)) for i in range(7)]                # terminal light organ
-    L = np.array(L); n = len(L); lum = np.clip(rng.lognormal(-1.05, 1.0, n), .02, 1.)*(1 if not a.decoy else 2.2); lum[L[:, 0] > .95] = np.maximum(lum[L[:, 0] > .95], .7); lum = lum.clip(0, 1); PC[0] += n
+    L = np.array(L); n = len(L); lum = np.clip(rng.lognormal(-1.75, 1.05, n), .02, 1.)*(.55 if not a.decoy else 1.7); lum[L[:, 0] > .95] = np.maximum(lum[L[:, 0] > .95], .7 if a.decoy else .28); lum = lum.clip(0, 1); PC[0] += n
     P, N, T, B = frames(a, L); prof = np.array([(1.9, -.55), (1.45, .22), (1.06, .52), (.98, .80), (.60, 1.08), (.01, 1.18)]); seg = q(12); m = len(prof); an = np.arange(seg)/seg*2*np.pi; R, H, A = np.repeat(prof[:, 0], seg), np.repeat(prof[:, 1], seg), np.tile(an, m)
     V = P[:, None]+L[:, 2][:, None, None]*((R*np.cos(A))[None, :, None]*T[:, None]*1.15+(R*np.sin(A))[None, :, None]*B[:, None]+H[None, :, None]*N[:, None]); F, uv = grid(seg, m, True); a0 = V[0][F]
     if (np.cross(a0[:, 2]-a0[:, 0], a0[:, 3]-a0[:, 1])*(a0.mean(1)-P[0])).sum() < 0: F, uv = F[:, ::-1], uv[:, ::-1]
     em = np.repeat(np.array([0, 0, .25, 1, 1, 1.]), seg)[None]*lum[:, None]; b, w = a.wts(L[:, 0]); F = (F[None]+(np.arange(n)*seg*m)[:, None, None]).reshape(-1, 4); M[pre+'photophore'].add(V.reshape(-1, 3), F, np.stack([em.ravel(), 0*em.ravel()], 1)[F]*.98+.01, np.ones(3), np.repeat(b, seg*m, 0), np.repeat(w, seg*m, 0))
 PC = [0]
 def hooks(a, L, mesh, flesh):
-    P, N, T, B = frames(a, L); n = len(L); sz = L[:, 2]*.76+.014; nt, sg = q(22), q(14); t = np.linspace(0, 1, nt); an = np.arange(sg)/sg*2*np.pi; ang = .15+t**1.2*1.75
+    P, N, T, B = frames(a, L); n = len(L); sz = L[:, 2]*(.92 if a.tent else .76)+.014; nt, sg = q(22), q(14); t = np.linspace(0, 1, nt); an = np.arange(sg)/sg*2*np.pi; ang = .15+t**1.2*1.75
     dx = np.concatenate([[0], np.cumsum(np.sin((ang[1:]+ang[:-1])/2))])/(nt-1); dz = np.concatenate([[0], np.cumsum(np.cos((ang[1:]+ang[:-1])/2))])/(nt-1); rt = np.repeat(.155*(1-t)**.85+.002, sg); A = np.tile(an, nt); a_ = np.repeat(ang, sg)
-    lx, lz, ly = np.repeat(dx, sg)+rt*np.cos(A)*np.cos(a_), np.repeat(dz, sg)-rt*np.cos(A)*np.sin(a_), rt*np.sin(A)*.62; yaw = rng.normal(0, .25, n)[:, None]; T2 = T*np.cos(yaw)+B*np.sin(yaw); B2 = np.cross(N, T2); k = (sz*rng.uniform(.85, 1.15, n)*1.25)[:, None, None]
+    lx, lz, ly = np.repeat(dx, sg)+rt*np.cos(A)*np.cos(a_), np.repeat(dz, sg)-rt*np.cos(A)*np.sin(a_), rt*np.sin(A)*.62; yaw = (rng.uniform(-1.9, 1.9, n) if a.tent else rng.normal(0, .25, n))[:, None]; T2 = T*np.cos(yaw)+B*np.sin(yaw); B2 = np.cross(N, T2); k = (sz*rng.uniform(.85, 1.15, n)*1.25)[:, None, None]
     V = P[:, None]+k*(-lx[None, :, None]*T2[:, None]+ly[None, :, None]*B2[:, None]+(lz+.22)[None, :, None]*N[:, None]); F, uv = grid(sg, nt, True); a0 = V[0][F]; c0 = np.repeat(V[0].reshape(nt, sg, 3).mean(1), sg, 0)
     F, uv = outward(V[0], F, uv, c0); F = (F[None]+(np.arange(n)*sg*nt)[:, None, None]).reshape(-1, 4); c = mix(np.array([.30, .13, .045]), np.array([.022, .009, .006]), smooth(.05, .65, np.repeat(t, sg))[:, None]); b, w = a.wts(L[:, 0])
     mesh.add(V.reshape(-1, 3), F, np.tile(uv, (n, 1, 1)), np.tile(c, (n, 1)), np.repeat(b, sg*nt, 0), np.repeat(w, sg*nt, 0)); f1, f2 = (.24, .095, .088), (.38, .195, .178)
@@ -259,9 +268,9 @@ def cushions(nu, nv, seed):
     """Pholidoteuthis-type dermal cushions: low, soft, irregular, lapping toward the arms. returns height, groove"""
     r = np.random.default_rng(seed); m = N2//2; j, i = np.meshgrid(np.arange(nv), np.arange(nu), indexing='ij'); g = np.stack([((i+.5*(j % 2)+r.normal(0, .17, i.shape))/nu).ravel() % 1, ((j+.5+r.normal(0, .17, i.shape))/nv).ravel() % 1], 1)
     asp = nv/nu; g2 = g*[1, 1/asp*1.0]; u = (np.stack(np.meshgrid(np.arange(m), np.arange(m)), -1).reshape(-1, 2)+.5)/m; d, k = cKDTree(g2 % [1, 1/asp], boxsize=[1, 1/asp]).query((u*[1, 1/asp]).astype(np.float32), k=2, workers=2); e = ((d[:, 1]-d[:, 0])*nu).reshape(m, m); off = (((u[:, 1]-g[k[:, 0], 1]+.5) % 1-.5)*nv).reshape(m, m); t = r.normal(0, 1, len(g))[k[:, 0]].reshape(m, m)
-    up_ = lambda x: np.asarray(Image.fromarray(x.astype(np.float32)).resize((N2, N2), Image.BICUBIC)); return up_(smooth(0, .60, e)-.62*off*smooth(0, .3, e)+.10*t), up_(smooth(.22, 0, e)), up_(t)
+    up_ = lambda x: np.asarray(Image.fromarray(x.astype(np.float32)).resize((N2, N2), Image.BICUBIC)); return up_(1.15*np.sqrt(np.clip(1-(1-np.clip(e/.95, 0, 1))**2, 0, 1))-.34*off*smooth(0, .5, e)+.12*t), up_(smooth(.20, 0, e)), up_(t)
 with ThreadPoolExecutor(2) as ex:
-    J = [ex.submit(noise, 3, 12, 1, 1, .6, 1), ex.submit(noise, 14, 60, 1, 1, .4, 2), ex.submit(noise, 90, 340, 1, 1, .2, 3), ex.submit(noise, 20, 90, .25, 1.6, 0, 4), ex.submit(noise, 400, 1300, 1, 1, 0, 5), ex.submit(dots, 230, .30, 6), ex.submit(dots, 110, .24, 7), ex.submit(cushions, 84, 76, 8), ex.submit(cushions, 20*12, 128, 9)]; nA, nB, nC, wrk, grit, d1, d2, CU, CA = [x.result() for x in J]
+    J = [ex.submit(noise, 3, 12, 1, 1, .6, 1), ex.submit(noise, 14, 60, 1, 1, .4, 2), ex.submit(noise, 90, 340, 1, 1, .2, 3), ex.submit(noise, 20, 90, .25, 1.6, 0, 4), ex.submit(noise, 400, 1300, 1, 1, 0, 5), ex.submit(dots, 230, .30, 6), ex.submit(dots, 110, .24, 7), ex.submit(cushions, 84, 76, 8), ex.submit(cushions, 24*NA, 140, 9)]; nA, nB, nC, wrk, grit, d1, d2, CU, CA = [x.result() for x in J]
 up2 = lambda a, W, H: np.stack([np.asarray(Image.fromarray(a[..., c].astype(np.float32)).resize((W, H), Image.BICUBIC)) for c in range(3)], -1) if a.ndim == 3 else np.asarray(Image.fromarray(a.astype(np.float32)).resize((W, H), Image.BICUBIC))
 cscale = 1.
 def finish(name, mac, cush=None, cmask=0., size=(8., 8.), abr=1.0, wr=1., H=None, W=None):
@@ -269,7 +278,7 @@ def finish(name, mac, cush=None, cmask=0., size=(8., 8.), abr=1.0, wr=1., H=None
     H = H or N2; W = W or N2; R = lambda a: np.roll(a, sum(map(ord, name))*3 % N2, 1)[:H, :W]; c = np.clip(up2(mac, W, H), .002, 1); lum = c.mean(-1, keepdims=True); pale = smooth(.06, .30, lum)
     a_, b_, c_, w_, g_, e1, e2 = map(R, (nA, nB, nC, wrk, grit, d1, d2)); ridg = 1-np.minimum(np.abs(w_), 1.6)
     c = c*(1+.20*a_+.16*b_+.09*c_+.05*g_)[..., None].clip(.35, 1.9); c = c*(1-(.50*e1*(.45+.55*pale[..., 0]))[..., None]*np.array([.62, 1., .92])); c = c*(1-(.42*e2)[..., None]*np.array([.55, 1, .95])*(.3+.7*pale)); h = .0016*ridg*wr+.0011*b_+.0005*c_+.00022*g_+.0006*e1
-    if cush is not None: ch, cg, ct = (x[:H, :W] for x in cush); cm = np.broadcast_to(cmask, ch.shape); h = h+.0105*ch*cm*cscale; c = c*(1-(.42*cg*cm)[..., None])*(1+(.13*ct*cm)[..., None]).clip(.5, 1.6)*(1+(.34*(ch-.5)*cm)[..., None]).clip(.6, 1.5)
+    if cush is not None: ch, cg, ct = (x[:H, :W] for x in cush); cm = np.broadcast_to(cmask, ch.shape); h = h+.0088*ch*cm*cscale; c = c*(1-(.20*cg*cm)[..., None])*(1+(.13*ct*cm)[..., None]).clip(.5, 1.6)*(1+(.22*(ch-.6)*cm)[..., None]).clip(.6, 1.5)
     ab = smooth(2.35, 2.85, .70*b_+.75*a_+.50*c_)*abr; c = mix(c, np.array([.27, .150, .140])*(1+.12*c_)[..., None], (ab*.62)[..., None]); h = h-.0016*ab                       # rubbed epidermis
     r = np.random.default_rng(len(name)*7); im = Image.new('L', (W, H)); from PIL import ImageDraw; dr = ImageDraw.Draw(im)
     for _ in range(int(26*abr)):                                                                            # old scars: rakes and sucker rings
@@ -282,20 +291,20 @@ def finish(name, mac, cush=None, cmask=0., size=(8., 8.), abr=1.0, wr=1., H=None
     c = np.clip(c, 0, 1); srgb = np.where(c < .0031308, c*12.92, 1.055*c**(1/2.4)-.055); sv = lambda n_, x: Image.fromarray((np.clip(x, 0, 1)[::-1]*255+.5).astype(np.uint8)).save(f'{OUT}/{n_}.jpg', quality=94, subsampling=0); sv(name+'_albedo', srgb); sv(name+'_normal', n*.5+.5); sv(name+'_rough', np.stack([1+0*rough, rough, 0*rough], -1))
 def uvgrid(nu, nv): return np.meshgrid((np.arange(nu)+.5)/nu, (np.arange(nv)+.5)/nv)
 jobs = []
-U, Vv = uvgrid(360, 360); x = mix(X0, X1, Vv); phi = U*2*np.pi; P = mantle_pt(x.ravel(), phi.ravel()); m = pigment(P, np.cos(phi).ravel()).reshape(360, 360, 3); m *= mix(.62, 1, smooth(0, .03, Vv))[..., None]; jobs.append(('mantle', m, CU, 1., (9.0, 8.0)))
+U, Vv = uvgrid(360, 360); x = mix(X0, X1, Vv); phi = U*2*np.pi; P = mantle_pt(x.ravel(), phi.ravel()); m = pigment(P, np.cos(phi).ravel()).reshape(360, 360, 3); m *= (1+8*slack(x, phi)).clip(.50, 1.3)[..., None]; m *= mix(.62, 1, smooth(0, .03, Vv))[..., None]; jobs.append(('mantle', m, CU, 1., (9.0, 8.0)))
 m = np.zeros((512, 512, 3))
 for i, sgn in enumerate((-1, 1)):
     for j, side in enumerate((1, -1)):
         U, Vv = uvgrid(256, 256); A, B = U.ravel(), Vv.ravel(); P = fin_surface(A, B, sgn); c = pigment(P, np.full(len(P), .42 if side > 0 else -.34)).reshape(256, 256, 3); c = c*(1+.10*np.sin(U*230)*smooth(0, .2, Vv))[..., None]; c = mix(c, c*1.5+np.array([.035, .006, .006]), smooth(.72, 1, Vv)[..., None]); m[j*256:(j+1)*256, i*256:(i+1)*256] = c
-jobs.append(('fins', m, None, 0., (11.5, 5.2)))
+jobs.append(('fins', m, None, 0., (11.5, 5.2), .45))
 m = np.zeros((400, 300, 3)); G_, hx_ = HEADGRID; U, Vv = uvgrid(300, 296); ii = np.stack([(Vv*(nx-1)).ravel(), (U*nh).ravel()]); P = np.stack([map_coordinates(G_[..., c], ii, order=1, mode='wrap') for c in range(3)], 1); m[:296] = pigment(P, crown_up(P, nrm(P-np.stack([P[:, 0], 0*P[:, 0], 0*P[:, 0]], 1))[:, 2], np.ones(len(P)))).reshape(296, 300, 3)
 for e_ in (-1, 1): po, t, *_ = polar(P, e_); m[:296] *= np.where(np.sign(P[:, 1]) == e_, mix(.22, 1, smooth(LID(t, e_)+np.radians(1), LID(t, e_)+np.radians(9), po)), 1).reshape(296, 300, 1)
 U, Vv = uvgrid(150, 96); P = np.stack([mix(2.7, .8, Vv), -np.sin(U*2*np.pi)*.4, np.cos(U*2*np.pi)*.35-.95], -1).reshape(-1, 3); m[304:400, :150] = mix(pigment(P, np.cos(U*2*np.pi).ravel()*.35-.25).reshape(96, 150, 3), np.array([.26, .075, .065]), .40*smooth(.3, 1, Vv)[..., None]); m[296:304] = m[304:305]; m[304:400, 150:] = m[304:400, :150]; jobs.append(('head', m, None, 0., (6.2, 4.6)))
 def arm_macro(a, n=64, l=512):
-    U, Vv = uvgrid(n, l); S, TH = Vv.ravel(), U.ravel()*2*np.pi; N = a.normal(S, TH); g_ = a.G; P = np.stack([map_coordinates(g_[..., c], np.stack([S*(g_.shape[0]-1), TH/(2*np.pi)*g_.shape[1]]), order=1, mode='grid-wrap') for c in range(3)], 1); up = np.clip(N[:, 2]*.62+.34, -.55, 1); up = up if a.decoy else crown_up(P, up, smooth(.30, .10, S)); c = pigment(P, up); o = pale_oral(TH+.10*n_sml(P)); o = o*(1 if a.decoy else smooth(.05, .12, S)); c = mix(c, np.array([.27, .140, .130])*(1+.10*n_sml(P)+.12*n_mid(P))[:, None], (o*.92)[:, None])
+    U, Vv = uvgrid(n, l); S, TH = Vv.ravel(), U.ravel()*2*np.pi; N = a.normal(S, TH); g_ = a.G; P = np.stack([map_coordinates(g_[..., c], np.stack([S*(g_.shape[0]-1), TH/(2*np.pi)*g_.shape[1]]), order=1, mode='grid-wrap') for c in range(3)], 1); up = np.clip(N[:, 2]*.62+.34, -.55, 1); up = up if a.decoy else crown_up(P, up, smooth(.30, .10, S)); c = pigment(P, up); o = pale_oral(TH+.10*n_sml(P)); o = o*(1 if a.decoy else smooth(.75, .80, S) if a.tent else smooth(.05, .12, S)); c = mix(c, np.array([.27, .140, .130])*(1+.10*n_sml(P)+.12*n_mid(P))[:, None], (o*.92)[:, None])
     for e, on in ((0., a.decoy), (a.cut, a.cut < 1)): c = mix(c, np.array([.36, .12, .11]), (smooth(.03, .0, np.abs(S-e))*.8*on)[:, None])
     return c.reshape(l, n, 3)
-m = np.concatenate([arm_macro(a) for a in ARMS], 1); v = uvgrid(N2, N2)[1]; th = (uvgrid(N2, N2)[0]*NA % 1)*2*np.pi; jobs.append(('arms', m, CA, smooth(.52, .26, v)*smooth(.07, .13, v)*.95*smooth(.95, 1.25, np.abs(wrap(th))), (2.05*NA, 11.), .55, .35))
+m = np.concatenate([arm_macro(a) for a in ARMS], 1); v = uvgrid(N2, N2)[1]; th = (uvgrid(N2, N2)[0]*NA % 1)*2*np.pi; jobs.append(('arms', m, CA, smooth(.52, .26, v)*smooth(.07, .13, v)*.95*smooth(.95, 1.25, np.abs(wrap(th)))*(uvgrid(N2, N2)[0] < 8/NA), (2.05*NA, 11.), .55, .35))
 m = arm_macro(DECOY, 128, 512); jobs.append(('decoy', m, None, 0., (2.1, 6.6), 1., 1., N2//2, N2//4))
 with ThreadPoolExecutor(2) as ex: list(ex.map(lambda j: finish(*j), jobs))
 # tileable flesh micro-normal for small parts + lid
@@ -310,5 +319,5 @@ ramp = np.linspace(0, 1, 256)**1.6; Image.fromarray((np.tile((ramp[:, None]*np.a
 att = np.concatenate([v for k in M if not k.startswith('decoy') for v in (M[k].d['V'] if k != 'lips' else [])]); lo, hi = att[:, 0].min(), att[:, 0].max(); K = TOTAL/(hi-lo); cx = (hi+lo)/2; fix = lambda V: (V-np.array([cx, 0, 0]))*K; out = {}
 for k, me in M.items():
     for f_, v_ in me.d.items(): x = np.concatenate(v_); out[f'{k}/{f_}'] = (fix(x) if f_ == 'V' else x).astype(np.int32 if f_ in 'FB' else np.float32)
-out.update(bone_names=np.array([b[0] for b in BONES]), bone_head=fix(np.array([b[1] for b in BONES])), bone_tail=fix(np.array([b[2] for b in BONES])), bone_parent=np.array([b[3] for b in BONES]), eye_near=fix(EC[-1]), decoy_mid=fix(DECOY.C[170]), decoy_cut=fix(DECOY.C[0]), stump=fix(ARMS[8].C[int(.33*400)]), beak=fix(np.array([-.85, BY, BZ])))
+out.update(bone_names=np.array([b[0] for b in BONES]), bone_head=fix(np.array([b[1] for b in BONES])), bone_tail=fix(np.array([b[2] for b in BONES])), bone_parent=np.array([b[3] for b in BONES]), eye_near=fix(EC[-1]), decoy_mid=fix(DECOY.C[170]), decoy_cut=fix(DECOY.C[0]), stump=fix(ARMS[5].C[int(.34*400)]), beak=fix(np.array([-.85, BY, BZ])), hooks_at=fix(ARMS[6].C[165]), club=fix(ARMS[8].C[348]), club_far=fix(ARMS[9].C[348]))
 np.savez(f'{OUT}/geo.npz', **out); T_ = {k: 2*len(out[f'{k}/F']) for k in M}; print(T_, 'total', sum(T_.values())); print('bones', len(BONES), 'photophores', PC[0], 'K', round(K, 4), 'arms m', [round(float(a.L*K*a.cut), 1) for a in ARMS])

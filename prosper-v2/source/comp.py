@@ -4,11 +4,16 @@ from scipy.ndimage import gaussian_filter, zoom, shift
 from PIL import Image, ImageDraw, ImageFont
 src, out, view = sys.argv[1:4]; rng = np.random.default_rng(11); ch = {k: v.pixels for p in OpenEXR.File(src).parts for k, v in p.channels.items()}; J = json.load(open(src+'.json')); C = ch['ViewLayer.Combined'].astype(np.float32); rgb, a = C[..., :3], C[..., 3:]; Z = ch['ViewLayer.Depth.Z']; E = ch['ViewLayer.Emission'][..., :3]; berm = (ch['ViewLayer.Object Index.X'] > 4.5)[..., None]
 H, W = Z.shape; S = W/2560; yy, xx = np.mgrid[0:H, 0:W].astype(np.float32); u, v = xx/W, yy/H
+if view.startswith(('ref_', 'bermuda')):                                       # clean sheet: no water, flat paper
+    bg = np.array([.60, .62, .63])*(1-.10*((u-.5)**2+(v-.5)**2))[..., None]; x = rgb*1.05+bg*(1-a); x = np.clip(x, 0, 1); x = np.where(x < .0031308, x*12.92, 1.055*x**(1/2.4)-.055); im = Image.fromarray((x*255+.5).astype(np.uint8))
+    if view in ('ref_side', 'ref_top'):
+        dr = ImageDraw.Draw(im); f = ImageFont.truetype('/usr/share/fonts/opentype/inter/Inter-Regular.otf', int(27*S)); x0, x1 = J['l'][0]*W, J['r'][0]*W; y = H*.93; col = (40, 46, 50); lw = max(1, round(2*S)); dr.line([(x0, y), (x1, y)], fill=col, width=lw); [dr.line([(x0+(x1-x0)*m/19.5, y-(13 if m in (0, 19.5) else 5)*S), (x0+(x1-x0)*m/19.5, y)], fill=col, width=lw) for m in list(range(20))+[19.5]]; dr.text(((x0+x1)/2-dr.textlength('19.5 m', font=f)/2, y+8*S), '19.5 m', font=f, fill=col)
+    im.save(out); print(out, im.size); sys.exit()
 def cloud(f0): return sum(zoom(rng.normal(size=(int(4*f)+3, int(9*f)+3)), (H/(int(4*f)+3), W/(int(9*f)+3)), order=3)[:H, :W]/f for f in (f0, f0*2, f0*4))
 beam = np.exp(-((u-.42)/.42)**2-((v-.05)/.75)**2)*(1+.10*cloud(1)).clip(.4, 1.6); water = np.array([.0011, .0036, .0078])*(1.15-.6*v)[..., None]+np.array([.0030, .0098, .0205])*beam[..., None]       # lamp light scattered back by the water itself
-near = {'hero': 20, 'scale': 44, 'eye': 4, 'arms': 7, 'quarter': 14, 'decoy': 5, 'hooks': 2.5}[view]; d = np.clip(np.where(Z > 1e4, 0, Z)-near, 0, 300); att = np.exp(-d[..., None]*np.array([.034, .018, .014])); scat = 1-np.exp(-d*.045)[..., None]
+near = {'hero': 20, 'scale': 44, 'eye': 4, 'arms': 7, 'quarter': 14, 'decoy': 5, 'hooks': 2.5, 'club': 2.5, 'mantle': 7}[view]; d = np.clip(np.where(Z > 1e4, 0, Z)-near, 0, 300); att = np.exp(-d[..., None]*np.array([.034, .018, .014])); scat = 1-np.exp(-d*.045)[..., None]
 img = rgb*att+water*1.25*scat*a+water*(1-a)
-if view == 'scale': img = np.where(berm, water*1.9*a+np.array([.0016, .0052, .0092]), img)
+if view == 'scale': img = np.where(berm, water*1.5*a+np.array([.0012, .0038, .0068]), img)
 def blur(x, s):
     k = max(1, int(s/4)); y = np.stack([gaussian_filter(x[::k, ::k, c], s/k) for c in range(3)], -1); return y if k == 1 else np.stack([np.asarray(Image.fromarray(y[..., c].astype(np.float32)).resize((W, H), Image.BICUBIC)) for c in range(3)], -1)
 e = np.clip(E, 0, 12); img = img+.22*blur(e, 2.5*S)+.16*blur(e, 9*S)+.13*blur(e, 38*S)+.12*blur(e, 120*S); img = .90*img+.10*blur(img, 7*S)+.035*blur(img, 60*S)                                      # water softens everything a little
